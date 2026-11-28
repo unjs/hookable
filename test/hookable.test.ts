@@ -490,4 +490,114 @@ describe("hookable", () => {
     await hooks2.callHook("t", order);
     expect(order).toEqual(["first", "second"]);
   });
+
+  // Regression: https://github.com/unjs/hookable/issues/114
+  // Under Chrome/runtimes where console.createTask returns undefined or throws,
+  // hookable must not crash with "Cannot read properties of undefined (reading 'run')".
+  describe("console.createTask handling (#114)", () => {
+    const originalCreateTask = console.createTask;
+
+    test("handles console.createTask returning undefined without crashing", async () => {
+      console.createTask = () => undefined;
+      try {
+        const hooks = new Hookable();
+        let serialCalled = false;
+        let parallelCalled = false;
+
+        hooks.hook("test:serial", () => {
+          serialCalled = true;
+        });
+        hooks.hook("test:parallel", () => {
+          parallelCalled = true;
+        });
+
+        await hooks.callHook("test:serial");
+        expect(serialCalled).toBe(true);
+
+        await hooks.callHookParallel("test:parallel");
+        expect(parallelCalled).toBe(true);
+      } finally {
+        console.createTask = originalCreateTask;
+      }
+    });
+
+    test("handles console.createTask throwing an error without crashing", async () => {
+      console.createTask = () => {
+        throw new TypeError("Illegal invocation");
+      };
+      try {
+        const hooks = new Hookable();
+        let called = false;
+        hooks.hook("test", () => {
+          called = true;
+        });
+
+        await hooks.callHook("test");
+        expect(called).toBe(true);
+
+        called = false;
+        await hooks.callHookParallel("test");
+        expect(called).toBe(true);
+      } finally {
+        console.createTask = originalCreateTask;
+      }
+    });
+
+    test("handles console.createTask returning object without run method", async () => {
+      // @ts-ignore
+      console.createTask = () => ({});
+      try {
+        const hooks = new Hookable();
+        let called = false;
+        hooks.hook("test", () => {
+          called = true;
+        });
+
+        await hooks.callHook("test");
+        expect(called).toBe(true);
+
+        called = false;
+        await hooks.callHookParallel("test");
+        expect(called).toBe(true);
+      } finally {
+        console.createTask = originalCreateTask;
+      }
+    });
+
+    test("uses valid console.createTask when available", async () => {
+      let taskName = "";
+      let taskRunCalled = false;
+      // @ts-ignore
+      console.createTask = (name?: string) => {
+        taskName = name || "";
+        return {
+          run: (fn: () => any) => {
+            taskRunCalled = true;
+            return fn();
+          },
+        };
+      };
+      try {
+        const hooks = new Hookable();
+        let hookCalled = false;
+        hooks.hook("test:custom", () => {
+          hookCalled = true;
+        });
+
+        await hooks.callHook("test:custom");
+        expect(taskName).toBe("test:custom");
+        expect(taskRunCalled).toBe(true);
+        expect(hookCalled).toBe(true);
+
+        taskRunCalled = false;
+        hookCalled = false;
+        await hooks.callHookParallel("test:custom");
+        expect(taskName).toBe("test:custom");
+        expect(taskRunCalled).toBe(true);
+        expect(hookCalled).toBe(true);
+      } finally {
+        console.createTask = originalCreateTask;
+      }
+    });
+  });
 });

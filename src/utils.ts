@@ -63,13 +63,16 @@ declare global {
   }
 }
 
-const createTask = /* @__PURE__ */ (() => {
-  if (console.createTask) {
-    return console.createTask;
+const defaultTask: ReturnType<CreateTask> = { run: (fn) => fn() };
+
+export const createTask: CreateTask = (name?: string) => {
+  try {
+    const task = console.createTask?.(name);
+    return task && (task as any).run ? task : defaultTask;
+  } catch {
+    return defaultTask;
   }
-  const defaultTask: ReturnType<CreateTask> = { run: (fn) => fn() };
-  return () => defaultTask;
-})();
+};
 
 export function callHooks(
   hooks: HookCallback[],
