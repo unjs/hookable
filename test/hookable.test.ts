@@ -498,6 +498,7 @@ describe("hookable", () => {
     const originalCreateTask = console.createTask;
 
     test("handles console.createTask returning undefined without crashing", async () => {
+      // @ts-ignore
       console.createTask = () => undefined;
       try {
         const hooks = new Hookable();
@@ -546,6 +547,27 @@ describe("hookable", () => {
     test("handles console.createTask returning object without run method", async () => {
       // @ts-ignore
       console.createTask = () => ({});
+      try {
+        const hooks = new Hookable();
+        let called = false;
+        hooks.hook("test", () => {
+          called = true;
+        });
+
+        await hooks.callHook("test");
+        expect(called).toBe(true);
+
+        called = false;
+        await hooks.callHookParallel("test");
+        expect(called).toBe(true);
+      } finally {
+        console.createTask = originalCreateTask;
+      }
+    });
+
+    test("handles console.createTask returning object with non-callable run", async () => {
+      // @ts-ignore
+      console.createTask = () => ({ run: true });
       try {
         const hooks = new Hookable();
         let called = false;

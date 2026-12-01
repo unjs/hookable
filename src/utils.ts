@@ -9,7 +9,7 @@ export function flatHooks<T>(
     // @ts-ignore
     const subHook: T = configHooks[key];
     const name = parentName ? `${parentName}:${key}` : key;
-    if (typeof subHook === "object" && subHook !== null) {
+    if (subHook && typeof subHook === "object") {
       flatHooks(subHook, hooks, name);
     } else if (typeof subHook === "function") {
       // @ts-ignore
@@ -63,15 +63,15 @@ declare global {
   }
 }
 
-const defaultTask: ReturnType<CreateTask> = { run: (fn) => fn() };
-
 export const createTask: CreateTask = (name?: string) => {
   try {
-    const task = console.createTask?.(name);
-    return task && (task as any).run ? task : defaultTask;
-  } catch {
-    return defaultTask;
-  }
+    // @ts-ignore
+    const task = console.createTask(name);
+    if (typeof task?.run === "function") {
+      return task;
+    }
+  } catch {}
+  return { run: (fn) => fn() };
 };
 
 export function callHooks(
@@ -84,7 +84,7 @@ export function callHooks(
     try {
       const result = task ? task.run(() => hooks[i](...args)) : hooks[i](...args);
       // Use thenable check to support cross-realm Promises (e.g. from vm/jiti).
-      if (result && typeof (result as any).then === "function") {
+      if (typeof (result as any)?.then === "function") {
         return Promise.resolve(result).then(() => callHooks(hooks, args, i + 1, task));
       }
     } catch (error) {
