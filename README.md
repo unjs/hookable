@@ -159,9 +159,9 @@ Returns an `unregister` function that, when called, will remove all the register
 
 Used by class itself to **sequentially** call handlers of a specific hook.
 
-### `async callHookParallel (name, ...args)`
+### `callHookParallel (name, ...args)`
 
-Calls the handlers of a specific hook in parallel. Await the call to wait for all handlers to finish.
+Calls the handlers of a specific hook in parallel. Returns a promise for their results, or `undefined` if no handlers are registered. Awaiting the promise waits for all handlers to fulfill; if one rejects, other handlers may still be running. A synchronous handler throw may propagate before a promise is returned.
 
 ### `callHookWith (callerFn, name, args)`
 
