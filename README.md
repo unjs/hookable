@@ -159,15 +159,35 @@ Returns an `unregister` function that, when called, will remove all the register
 
 Used by class itself to **sequentially** call handlers of a specific hook.
 
-### `callHookWith (name, callerFn)`
+### `async callHookParallel (name, ...args)`
 
-If you need custom control over how hooks are called, you can provide a custom function that will receive an array of handlers of a specific hook.
+Calls the handlers of a specific hook in parallel. Await the call to wait for all handlers to finish.
 
-`callerFn` if a callback function that accepts 3 arguments, `hooks`, `args` and `name`:
+### `callHookWith (callerFn, name, args)`
+
+If you need custom control over how hooks are called, pass a custom function first, the hook name second, and an array of hook arguments third.
+
+`callerFn` is a callback function that accepts 3 arguments, `hooks`, `args` and `name`:
 
 - `hooks`: Array of user hooks to be called
 - `args`: Array of arguments that should be passed each time calling a hook
 - `name`: Name of the hook
+
+For example:
+
+```js
+import { createHooks } from "hookable";
+
+const hookable = createHooks();
+hookable.hook("test", (message) => console.log(message));
+
+await hookable.callHookWith(
+  (handlers, args) => Promise.all(handlers.map((handler) => handler(...args))),
+  "test",
+  ["hello"],
+);
+// hello
+```
 
 ### `deprecateHook (old, name)`
 
