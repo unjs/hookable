@@ -17,6 +17,23 @@ type InferSpyEvent<HT extends Record<string, any>> = {
   };
 }[keyof HT];
 
+function resolveDeprecatedHook<HooksT extends Record<string, any>>(
+  deprecatedHooks: Record<string, DeprecatedHook<HooksT>>,
+  name: string,
+): DeprecatedHook<HooksT> | undefined {
+  let dep: DeprecatedHook<HooksT> | undefined;
+  let seen: Set<string> | undefined;
+  while (deprecatedHooks[name]) {
+    if (seen?.has(name)) {
+      break;
+    }
+    (seen ||= new Set()).add(name);
+    dep = deprecatedHooks[name];
+    name = dep.to;
+  }
+  return dep;
+}
+
 export class Hookable<
   HooksT extends Record<string, any> = Record<string, HookCallback>,
   HookNameT extends HookKeys<HooksT> = HookKeys<HooksT>,
@@ -50,23 +67,22 @@ export class Hookable<
     }
 
     const originalName = name;
-    let dep: DeprecatedHook<HooksT> | undefined;
-    while (this._deprecatedHooks[name]) {
-      dep = this._deprecatedHooks[name];
+    const dep = resolveDeprecatedHook(this._deprecatedHooks, name);
+    if (dep) {
       name = dep.to as NameT;
-    }
-    if (dep && !options.allowDeprecated) {
-      let message = dep.message;
-      if (!message) {
-        message =
-          `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
-      }
-      if (!this._deprecatedMessages) {
-        this._deprecatedMessages = new Set();
-      }
-      if (!this._deprecatedMessages.has(message)) {
-        console.warn(message);
-        this._deprecatedMessages.add(message);
+      if (!options.allowDeprecated) {
+        let message = dep.message;
+        if (!message) {
+          message =
+            `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
+        }
+        if (!this._deprecatedMessages) {
+          this._deprecatedMessages = new Set();
+        }
+        if (!this._deprecatedMessages.has(message)) {
+          console.warn(message);
+          this._deprecatedMessages.add(message);
+        }
       }
     }
 
@@ -112,8 +128,9 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
-    while (this._deprecatedHooks[name]) {
-      name = this._deprecatedHooks[name].to as NameT;
+    const dep = resolveDeprecatedHook(this._deprecatedHooks, name);
+    if (dep) {
+      name = dep.to as NameT;
     }
 
     const hooks = this._hooks[name];

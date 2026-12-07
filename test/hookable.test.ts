@@ -214,6 +214,20 @@ describe("hookable", () => {
     expect(retained).toBeCalledTimes(2);
   });
 
+  test("should not loop infinitely on cyclic deprecations", () => {
+    const hooks = new Hookable();
+    const callback = vi.fn();
+
+    hooks.deprecateHook("a", "b");
+    hooks.deprecateHook("b", "a");
+
+    expect(() => hooks.removeHook("a", callback)).not.toThrow();
+    expect(() => hooks.hook("a", callback)).not.toThrow();
+
+    hooks.deprecateHook("self", "self");
+    expect(() => hooks.removeHook("self", callback)).not.toThrow();
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({
