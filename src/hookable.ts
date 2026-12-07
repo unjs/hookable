@@ -17,40 +17,17 @@ type InferSpyEvent<HT extends Record<string, any>> = {
   };
 }[keyof HT];
 
-function resolveDeprecatedHook<HooksT extends Record<string, any>>(
-  deprecatedHooks: Record<string, DeprecatedHook<HooksT>>,
-  name: string,
-): DeprecatedHook<HooksT> | undefined {
-  let dep: DeprecatedHook<HooksT> | undefined;
-  let seen: Set<string> | undefined;
-  while (deprecatedHooks[name]) {
-    if (seen?.has(name)) {
-      break;
-    }
-    (seen ||= new Set()).add(name);
-    dep = deprecatedHooks[name];
-    name = dep.to;
-  }
-  return dep;
-}
-
 export class Hookable<
   HooksT extends Record<string, any> = Record<string, HookCallback>,
   HookNameT extends HookKeys<HooksT> = HookKeys<HooksT>,
 > {
-  private _hooks: { [key: string]: HookCallback[] | undefined };
+  private _hooks: { [key: string]: HookCallback[] | undefined } = {};
   private _before?: HookCallback[];
   private _after?: HookCallback[];
-  private _deprecatedHooks: Record<string, DeprecatedHook<HooksT>>;
+  private _deprecatedHooks: Record<string, DeprecatedHook<HooksT>> = {};
   private _deprecatedMessages?: Set<string>;
 
   constructor() {
-    this._hooks = {};
-    this._before = undefined;
-    this._after = undefined;
-    this._deprecatedMessages = undefined;
-    this._deprecatedHooks = {};
-
     // Allow destructuring hook and callHook functions out of instance object
     this.hook = this.hook.bind(this);
     this.callHook = this.callHook.bind(this);
@@ -67,22 +44,19 @@ export class Hookable<
     }
 
     const originalName = name;
-    const dep = resolveDeprecatedHook(this._deprecatedHooks, name);
-    if (dep) {
+    let dep: DeprecatedHook<HooksT> | undefined;
+    while (this._deprecatedHooks[name]) {
+      dep = this._deprecatedHooks[name];
       name = dep.to as NameT;
-      if (!options.allowDeprecated) {
-        let message = dep.message;
-        if (!message) {
-          message =
-            `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
-        }
-        if (!this._deprecatedMessages) {
-          this._deprecatedMessages = new Set();
-        }
-        if (!this._deprecatedMessages.has(message)) {
-          console.warn(message);
-          this._deprecatedMessages.add(message);
-        }
+    }
+    if (dep && !options.allowDeprecated) {
+      const message =
+        dep.message ||
+        `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
+      const messages = (this._deprecatedMessages ||= new Set());
+      if (!messages.has(message)) {
+        console.warn(message);
+        messages.add(message);
       }
     }
 
@@ -98,8 +72,7 @@ export class Hookable<
       }
     }
 
-    this._hooks[name] = this._hooks[name] || [];
-    this._hooks[name]!.push(function_);
+    (this._hooks[name] ||= []).push(function_);
 
     return () => {
       if (function_) {
@@ -128,9 +101,8 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
-    const dep = resolveDeprecatedHook(this._deprecatedHooks, name);
-    if (dep) {
-      name = dep.to as NameT;
+    while (this._deprecatedHooks[name]) {
+      name = this._deprecatedHooks[name].to as NameT;
     }
 
     const hooks = this._hooks[name];
@@ -156,7 +128,15 @@ export class Hookable<
     name: NameT,
     deprecated: HookKeys<HooksT> | DeprecatedHook<HooksT>,
   ): void {
-    this._deprecatedHooks[name] = typeof deprecated === "string" ? { to: deprecated } : deprecated;
+    const dep = typeof deprecated === "string" ? { to: deprecated } : deprecated;
+    let target = dep.to as string;
+    while (this._deprecatedHooks[target] && target !== name) {
+      target = this._deprecatedHooks[target].to;
+    }
+    if (target === name) {
+      return;
+    }
+    this._deprecatedHooks[name] = dep;
     const _hooks = this._hooks[name] || [];
     this._hooks[name] = undefined;
     for (const hook of _hooks) {
@@ -247,8 +227,7 @@ export class Hookable<
   }
 
   beforeEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._before = this._before || [];
-    this._before.push(function_);
+    (this._before ||= []).push(function_);
     return () => {
       if (this._before !== undefined) {
         const index = this._before.indexOf(function_);
@@ -260,8 +239,7 @@ export class Hookable<
   }
 
   afterEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._after = this._after || [];
-    this._after.push(function_);
+    (this._after ||= []).push(function_);
     return () => {
       if (this._after !== undefined) {
         const index = this._after.indexOf(function_);

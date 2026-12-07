@@ -214,18 +214,39 @@ describe("hookable", () => {
     expect(retained).toBeCalledTimes(2);
   });
 
-  test("should not loop infinitely on cyclic deprecations", () => {
+  test("should ignore cyclic deprecations and keep unregister working", async () => {
     const hooks = new Hookable();
-    const callback = vi.fn();
+    const migrated = vi.fn();
 
+    const unregister = hooks.hook("a", migrated);
     hooks.deprecateHook("a", "b");
     hooks.deprecateHook("b", "a");
 
-    expect(() => hooks.removeHook("a", callback)).not.toThrow();
-    expect(() => hooks.hook("a", callback)).not.toThrow();
+    await hooks.callHook("b");
+    expect(migrated).toBeCalledTimes(1);
 
+    unregister();
+    await hooks.callHook("b");
+    expect(migrated).toBeCalledTimes(1);
+
+    const chained = vi.fn();
+    const unregisterChained = hooks.hook("a", chained);
+    hooks.deprecateHook("b", "c");
+    hooks.deprecateHook("c", "a");
+    hooks.deprecateHook("b", "a");
+
+    unregisterChained();
+    await hooks.callHook("c");
+    expect(chained).not.toBeCalled();
+
+    const selfCb = vi.fn();
+    hooks.hook("self", selfCb);
     hooks.deprecateHook("self", "self");
-    expect(() => hooks.removeHook("self", callback)).not.toThrow();
+    await hooks.callHook("self");
+    expect(selfCb).toBeCalledTimes(1);
+    hooks.removeHook("self", selfCb);
+    await hooks.callHook("self");
+    expect(selfCb).toBeCalledTimes(1);
   });
 
   test("deprecateHooks", () => {
