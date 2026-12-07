@@ -52,7 +52,7 @@ export class Hookable<
     if (dep && !options.allowDeprecated) {
       const message =
         dep.message ||
-        `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
+        `${originalName} hook has been deprecated${dep.to ? `, please use ${dep.to}` : ""}`;
       const messages = (this._deprecatedMessages ||= new Set());
       if (!messages.has(message)) {
         console.warn(message);
@@ -128,10 +128,10 @@ export class Hookable<
     name: NameT,
     deprecated: HookKeys<HooksT> | DeprecatedHook<HooksT>,
   ): void {
-    const dep = typeof deprecated === "string" ? { to: deprecated } : deprecated;
-    let target = dep.to as string;
-    while (this._deprecatedHooks[target] && target !== name) {
-      target = this._deprecatedHooks[target].to;
+    const dep = typeof deprecated === "string" ? { to: deprecated } : { ...deprecated };
+    let target: string | undefined = dep.to;
+    while (target && target !== name) {
+      target = this._deprecatedHooks[target]?.to;
     }
     if (target === name) {
       return;

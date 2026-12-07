@@ -247,6 +247,15 @@ describe("hookable", () => {
     hooks.removeHook("self", selfCb);
     await hooks.callHook("self");
     expect(selfCb).toBeCalledTimes(1);
+
+    const mutatedCb = vi.fn();
+    const unregisterMutated = hooks.hook("m:old", mutatedCb);
+    const descriptor = { to: "m:new" };
+    hooks.deprecateHook("m:old", descriptor);
+    descriptor.to = "m:old";
+    unregisterMutated();
+    await hooks.callHook("m:new");
+    expect(mutatedCb).not.toBeCalled();
   });
 
   test("deprecateHooks", () => {
