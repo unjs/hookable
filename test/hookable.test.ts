@@ -116,6 +116,104 @@ describe("hookable", () => {
     expect(hook._hooks.b).toEqual([expect.any(Function), expect.any(Function)]);
   });
 
+  test("should unregister hooks migrated by deprecateHook", async () => {
+    const hooks = new Hookable();
+    const events: string[] = [];
+
+    const unregister = hooks.hook("paint:old", () => {
+      events.push("migrated");
+    });
+
+    hooks.deprecateHook("paint:old", "paint:new");
+    hooks.hook("paint:new", () => {
+      events.push("retained");
+    });
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["migrated", "retained"]);
+
+    events.length = 0;
+    unregister();
+    unregister();
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["retained"]);
+  });
+
+  test("should unregister hooks migrated through chained deprecations", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+
+    const unregisterBefore = hooks.hook("a", () => {
+      calls.push("before");
+    });
+    hooks.deprecateHook("a", "b");
+    const unregisterMid = hooks.hook("a", () => {
+      calls.push("mid");
+    });
+    hooks.deprecateHook("b", "c");
+    hooks.hook("c", () => {
+      calls.push("retained");
+    });
+
+    unregisterBefore();
+    unregisterMid();
+
+    await hooks.callHook("c");
+    expect(calls).toEqual(["retained"]);
+  });
+
+  test("should unregister addHooks and hookOnce callbacks after deprecateHook", async () => {
+    const hooks = new Hookable();
+    const events: string[] = [];
+
+    const unregisterBulk = hooks.addHooks({
+      paint: {
+        old: () => {
+          events.push("bulk");
+        },
+      },
+    });
+    hooks.hookOnce("paint:old", () => {
+      events.push("once");
+    });
+
+    hooks.deprecateHook("paint:old", "paint:new");
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["bulk", "once"]);
+
+    events.length = 0;
+    unregisterBulk();
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual([]);
+  });
+
+  test("should support removeHook and removeHooks with deprecated names", async () => {
+    const hooks = new Hookable();
+    const migrated = vi.fn();
+    const retained = vi.fn();
+
+    hooks.hook("paint:old", migrated);
+    hooks.deprecateHook("paint:old", "paint:new");
+    hooks.hook("paint:new", retained);
+
+    hooks.removeHook("paint:old", migrated);
+    await hooks.callHook("paint:new");
+    expect(migrated).not.toBeCalled();
+    expect(retained).toBeCalledTimes(1);
+
+    const bulk = vi.fn();
+    hooks.addHooks({ paint: { legacy: bulk } });
+    hooks.deprecateHook("paint:legacy", "paint:new");
+    hooks.removeHooks({ paint: { legacy: bulk } });
+
+    await hooks.callHook("paint:new");
+    expect(bulk).not.toBeCalled();
+    expect(retained).toBeCalledTimes(2);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({

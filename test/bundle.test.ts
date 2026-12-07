@@ -13,7 +13,7 @@ describe("benchmark", () => {
     if (process.env.DEBUG) {
       console.log("new Hookable():", { bytes, gzipSize });
     }
-    expect(bytes).toBeLessThan(3000);
+    expect(bytes).toBeLessThan(3065);
     expect(gzipSize).toBeLessThan(1200);
   });
 

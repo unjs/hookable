@@ -112,6 +112,10 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
+    while (this._deprecatedHooks[name]) {
+      name = this._deprecatedHooks[name].to as NameT;
+    }
+
     const hooks = this._hooks[name];
 
     if (hooks) {
