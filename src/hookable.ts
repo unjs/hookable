@@ -17,6 +17,16 @@ type InferSpyEvent<HT extends Record<string, any>> = {
   };
 }[keyof HT];
 
+function addSpy(list: HookCallback[], function_: HookCallback): () => void {
+  list.push(function_);
+  return () => {
+    const index = list.indexOf(function_);
+    if (index !== -1) {
+      list.splice(index, 1);
+    }
+  };
+}
+
 export class Hookable<
   HooksT extends Record<string, any> = Record<string, HookCallback>,
   HookNameT extends HookKeys<HooksT> = HookKeys<HooksT>,
@@ -128,13 +138,16 @@ export class Hookable<
     name: NameT,
     deprecated: HookKeys<HooksT> | DeprecatedHook<HooksT>,
   ): void {
-    const dep = typeof deprecated === "string" ? { to: deprecated } : { ...deprecated };
+    const dep =
+      typeof deprecated === "string"
+        ? { to: deprecated }
+        : { to: deprecated.to, message: deprecated.message };
     let target: string | undefined = dep.to;
-    while (target && target !== name) {
+    while (target !== undefined) {
+      if (target === name) {
+        return;
+      }
       target = this._deprecatedHooks[target]?.to;
-    }
-    if (target === name) {
-      return;
     }
     this._deprecatedHooks[name] = dep;
     const _hooks = this._hooks[name] || [];
@@ -227,27 +240,11 @@ export class Hookable<
   }
 
   beforeEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    (this._before ||= []).push(function_);
-    return () => {
-      if (this._before !== undefined) {
-        const index = this._before.indexOf(function_);
-        if (index !== -1) {
-          this._before.splice(index, 1);
-        }
-      }
-    };
+    return addSpy((this._before ||= []), function_);
   }
 
   afterEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    (this._after ||= []).push(function_);
-    return () => {
-      if (this._after !== undefined) {
-        const index = this._after.indexOf(function_);
-        if (index !== -1) {
-          this._after.splice(index, 1);
-        }
-      }
-    };
+    return addSpy((this._after ||= []), function_);
   }
 }
 

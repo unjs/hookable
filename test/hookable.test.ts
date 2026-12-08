@@ -256,6 +256,34 @@ describe("hookable", () => {
     unregisterMutated();
     await hooks.callHook("m:new");
     expect(mutatedCb).not.toBeCalled();
+
+    class RenameDescriptor {
+      get to() {
+        return "getter:new";
+      }
+      get message() {
+        return "Custom getter message";
+      }
+    }
+    const getterCb = vi.fn();
+    const unregisterGetter = hooks.hook("getter:old", getterCb);
+    hooks.deprecateHook("getter:old", new RenameDescriptor());
+    expect(console.warn).toBeCalledWith("Custom getter message");
+    await hooks.callHook("getter:new");
+    expect(getterCb).toBeCalledTimes(1);
+    unregisterGetter();
+    await hooks.callHook("getter:new");
+    expect(getterCb).toBeCalledTimes(1);
+
+    const emptyCycleCb = vi.fn();
+    hooks.deprecateHook("", "empty:target");
+    hooks.deprecateHook("empty:target", "");
+    const unregisterEmpty = hooks.hook("empty:target", emptyCycleCb);
+    await hooks.callHook("empty:target");
+    expect(emptyCycleCb).toBeCalledTimes(1);
+    unregisterEmpty();
+    await hooks.callHook("empty:target");
+    expect(emptyCycleCb).toBeCalledTimes(1);
   });
 
   test("deprecateHooks", () => {
