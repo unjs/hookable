@@ -116,6 +116,176 @@ describe("hookable", () => {
     expect(hook._hooks.b).toEqual([expect.any(Function), expect.any(Function)]);
   });
 
+  test("should unregister hooks migrated by deprecateHook", async () => {
+    const hooks = new Hookable();
+    const events: string[] = [];
+
+    const unregister = hooks.hook("paint:old", () => {
+      events.push("migrated");
+    });
+
+    hooks.deprecateHook("paint:old", "paint:new");
+    hooks.hook("paint:new", () => {
+      events.push("retained");
+    });
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["migrated", "retained"]);
+
+    events.length = 0;
+    unregister();
+    unregister();
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["retained"]);
+  });
+
+  test("should unregister hooks migrated through chained deprecations", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+
+    const unregisterBefore = hooks.hook("a", () => {
+      calls.push("before");
+    });
+    hooks.deprecateHook("a", "b");
+    const unregisterMid = hooks.hook("a", () => {
+      calls.push("mid");
+    });
+    hooks.deprecateHook("b", "c");
+    hooks.hook("c", () => {
+      calls.push("retained");
+    });
+
+    unregisterBefore();
+    unregisterMid();
+
+    await hooks.callHook("c");
+    expect(calls).toEqual(["retained"]);
+  });
+
+  test("should unregister addHooks and hookOnce callbacks after deprecateHook", async () => {
+    const hooks = new Hookable();
+    const events: string[] = [];
+
+    const unregisterBulk = hooks.addHooks({
+      paint: {
+        old: () => {
+          events.push("bulk");
+        },
+      },
+    });
+    hooks.hookOnce("paint:old", () => {
+      events.push("once");
+    });
+
+    hooks.deprecateHook("paint:old", "paint:new");
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual(["bulk", "once"]);
+
+    events.length = 0;
+    unregisterBulk();
+
+    await hooks.callHook("paint:new");
+    expect(events).toEqual([]);
+  });
+
+  test("should support removeHook and removeHooks with deprecated names", async () => {
+    const hooks = new Hookable();
+    const migrated = vi.fn();
+    const retained = vi.fn();
+
+    hooks.hook("paint:old", migrated);
+    hooks.deprecateHook("paint:old", "paint:new");
+    hooks.hook("paint:new", retained);
+
+    hooks.removeHook("paint:old", migrated);
+    await hooks.callHook("paint:new");
+    expect(migrated).not.toBeCalled();
+    expect(retained).toBeCalledTimes(1);
+
+    const bulk = vi.fn();
+    hooks.addHooks({ paint: { legacy: bulk } });
+    hooks.deprecateHook("paint:legacy", "paint:new");
+    hooks.removeHooks({ paint: { legacy: bulk } });
+
+    await hooks.callHook("paint:new");
+    expect(bulk).not.toBeCalled();
+    expect(retained).toBeCalledTimes(2);
+  });
+
+  test("should ignore cyclic deprecations and keep unregister working", async () => {
+    const hooks = new Hookable();
+    const migrated = vi.fn();
+
+    const unregister = hooks.hook("a", migrated);
+    hooks.deprecateHook("a", "b");
+    hooks.deprecateHook("b", "a");
+
+    await hooks.callHook("b");
+    expect(migrated).toBeCalledTimes(1);
+
+    unregister();
+    await hooks.callHook("b");
+    expect(migrated).toBeCalledTimes(1);
+
+    const chained = vi.fn();
+    const unregisterChained = hooks.hook("a", chained);
+    hooks.deprecateHook("b", "c");
+    hooks.deprecateHook("c", "a");
+    hooks.deprecateHook("b", "a");
+
+    unregisterChained();
+    await hooks.callHook("c");
+    expect(chained).not.toBeCalled();
+
+    const selfCb = vi.fn();
+    hooks.hook("self", selfCb);
+    hooks.deprecateHook("self", "self");
+    await hooks.callHook("self");
+    expect(selfCb).toBeCalledTimes(1);
+    hooks.removeHook("self", selfCb);
+    await hooks.callHook("self");
+    expect(selfCb).toBeCalledTimes(1);
+
+    const mutatedCb = vi.fn();
+    const unregisterMutated = hooks.hook("m:old", mutatedCb);
+    const descriptor = { to: "m:new" };
+    hooks.deprecateHook("m:old", descriptor);
+    descriptor.to = "m:old";
+    unregisterMutated();
+    await hooks.callHook("m:new");
+    expect(mutatedCb).not.toBeCalled();
+
+    class RenameDescriptor {
+      get to() {
+        return "getter:new";
+      }
+      get message() {
+        return "Custom getter message";
+      }
+    }
+    const getterCb = vi.fn();
+    const unregisterGetter = hooks.hook("getter:old", getterCb);
+    hooks.deprecateHook("getter:old", new RenameDescriptor());
+    expect(console.warn).toBeCalledWith("Custom getter message");
+    await hooks.callHook("getter:new");
+    expect(getterCb).toBeCalledTimes(1);
+    unregisterGetter();
+    await hooks.callHook("getter:new");
+    expect(getterCb).toBeCalledTimes(1);
+
+    const emptyCycleCb = vi.fn();
+    hooks.deprecateHook("", "empty:target");
+    hooks.deprecateHook("empty:target", "");
+    const unregisterEmpty = hooks.hook("empty:target", emptyCycleCb);
+    await hooks.callHook("empty:target");
+    expect(emptyCycleCb).toBeCalledTimes(1);
+    unregisterEmpty();
+    await hooks.callHook("empty:target");
+    expect(emptyCycleCb).toBeCalledTimes(1);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({
@@ -408,6 +578,42 @@ describe("hookable", () => {
 
     await hook.callHookParallel("test");
     expect(x).toBe(5);
+  });
+
+  test("beforeEach and afterEach unregister is idempotent", async () => {
+    const hook = new Hookable<{ test(): void }>();
+
+    let beforeCalls = 0;
+    let afterCalls = 0;
+    const beforeSpy = () => {
+      beforeCalls++;
+    };
+    const afterSpy = () => {
+      afterCalls++;
+    };
+
+    const unregBefore1 = hook.beforeEach(beforeSpy);
+    const unregBefore2 = hook.beforeEach(beforeSpy);
+    const unregAfter1 = hook.afterEach(afterSpy);
+    const unregAfter2 = hook.afterEach(afterSpy);
+
+    unregBefore1();
+    unregBefore1();
+    unregAfter1();
+    unregAfter1();
+
+    await hook.callHook("test");
+    expect(beforeCalls).toBe(1);
+    expect(afterCalls).toBe(1);
+
+    unregBefore2();
+    unregBefore2();
+    unregAfter2();
+    unregAfter2();
+
+    await hook.callHook("test");
+    expect(beforeCalls).toBe(1);
+    expect(afterCalls).toBe(1);
   });
 
   test("mergeHooks", () => {
