@@ -100,12 +100,14 @@ export class Hookable<
   ): () => void {
     let _unreg: (() => void) | undefined;
     let _function: ((...arguments_: any) => any) | undefined = (...arguments_: any) => {
+      // Only the first run calls through: another callHook may already hold
+      // this wrapper in its snapshot while an earlier async hook is still
+      // pending, and _unreg is cleared on the first run.
       if (typeof _unreg === "function") {
         _unreg();
+        _unreg = undefined;
+        return function_(...arguments_);
       }
-      _unreg = undefined;
-      _function = undefined;
-      return function_(...arguments_);
     };
     _unreg = this.hook(name, _function as typeof function_);
     return _unreg;

@@ -361,6 +361,41 @@ describe("hookable", () => {
     expect(x).toBe(1);
   });
 
+  test("hookOnce runs once when callHook calls overlap", async () => {
+    const hooks = new Hookable();
+
+    let calls = 0;
+
+    // An async hook registered before the hookOnce callback
+    hooks.hook("test", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    hooks.hookOnce("test", () => {
+      calls++;
+    });
+
+    await Promise.all([hooks.callHook("test"), hooks.callHook("test")]);
+
+    expect(calls).toBe(1);
+  });
+
+  test("hookOnce runs once when callHookParallel calls overlap", async () => {
+    const hooks = new Hookable();
+
+    let calls = 0;
+
+    hooks.hook("test", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    hooks.hookOnce("test", () => {
+      calls++;
+    });
+
+    await Promise.all([hooks.callHookParallel("test"), hooks.callHookParallel("test")]);
+
+    expect(calls).toBe(1);
+  });
+
   test("hook sync", () => {
     const hook = new Hookable();
 
