@@ -580,6 +580,42 @@ describe("hookable", () => {
     expect(x).toBe(5);
   });
 
+  test("beforeEach and afterEach unregister is idempotent", async () => {
+    const hook = new Hookable<{ test(): void }>();
+
+    let beforeCalls = 0;
+    let afterCalls = 0;
+    const beforeSpy = () => {
+      beforeCalls++;
+    };
+    const afterSpy = () => {
+      afterCalls++;
+    };
+
+    const unregBefore1 = hook.beforeEach(beforeSpy);
+    const unregBefore2 = hook.beforeEach(beforeSpy);
+    const unregAfter1 = hook.afterEach(afterSpy);
+    const unregAfter2 = hook.afterEach(afterSpy);
+
+    unregBefore1();
+    unregBefore1();
+    unregAfter1();
+    unregAfter1();
+
+    await hook.callHook("test");
+    expect(beforeCalls).toBe(1);
+    expect(afterCalls).toBe(1);
+
+    unregBefore2();
+    unregBefore2();
+    unregAfter2();
+    unregAfter2();
+
+    await hook.callHook("test");
+    expect(beforeCalls).toBe(1);
+    expect(afterCalls).toBe(1);
+  });
+
   test("mergeHooks", () => {
     const function_ = () => {};
     const hooks1 = {

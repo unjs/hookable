@@ -17,12 +17,19 @@ type InferSpyEvent<HT extends Record<string, any>> = {
   };
 }[keyof HT];
 
-function addSpy(list: HookCallback[], function_: HookCallback): () => void {
-  list.push(function_);
+function removeItem(list: HookCallback[], item: HookCallback): void {
+  const index = list.indexOf(item);
+  if (index !== -1) {
+    list.splice(index, 1);
+  }
+}
+
+function addSpy(list: HookCallback[] | undefined, function_: HookCallback | undefined): () => void {
+  list!.push(function_!);
   return () => {
-    const index = list.indexOf(function_);
-    if (index !== -1) {
-      list.splice(index, 1);
+    if (list) {
+      removeItem(list, function_!);
+      list = function_ = undefined;
     }
   };
 }
@@ -118,11 +125,7 @@ export class Hookable<
     const hooks = this._hooks[name];
 
     if (hooks) {
-      const index = hooks.indexOf(function_);
-
-      if (index !== -1) {
-        hooks.splice(index, 1);
-      }
+      removeItem(hooks, function_);
 
       if (hooks.length === 0) {
         this._hooks[name] = undefined;
