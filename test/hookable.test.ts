@@ -410,6 +410,24 @@ describe("hookable", () => {
     expect(x).toBe(5);
   });
 
+  test("callHookParallel rejects instead of throwing synchronously", async () => {
+    const hook = new Hookable();
+    let calls = 0;
+    let afterCalls = 0;
+    hook.afterEach(() => {
+      afterCalls++;
+    });
+    hook.hook("test", () => {
+      throw new Error("boom");
+    });
+    hook.hook("test", () => {
+      calls++;
+    });
+    await expect(hook.callHookParallel("test")).rejects.toThrow("boom");
+    expect(calls).toBe(1);
+    expect(afterCalls).toBe(1);
+  });
+
   test("mergeHooks", () => {
     const function_ = () => {};
     const hooks1 = {

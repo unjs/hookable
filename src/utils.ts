@@ -107,7 +107,18 @@ export function parallelTaskCaller(
 ): Promise<any> | void {
   if (hooks.length > 0) {
     const task = createTask(name);
-    return Promise.all(hooks.map((hook) => task.run(() => hook(...args))));
+    return Promise.all(
+      hooks.map((hook) => {
+        try {
+          return task.run(() => hook(...args));
+        } catch (error) {
+          // A synchronously throwing hook must not prevent the remaining
+          // hooks from running, nor throw synchronously from a caller
+          // whose contract is to return a promise (as serial does).
+          return Promise.reject(error);
+        }
+      }),
+    );
   }
 }
 
@@ -122,7 +133,15 @@ export function serialCaller(hooks: HookCallback[], arguments_?: any[]): Promise
 
 /** @deprecated */
 export function parallelCaller(hooks: HookCallback[], args?: any[]): Promise<any> {
-  return Promise.all(hooks.map((hook) => hook(...(args || []))));
+  return Promise.all(
+    hooks.map((hook) => {
+      try {
+        return hook(...(args || []));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }),
+  );
 }
 
 export function callEachWith(callbacks: Array<(arg0: any) => any>, arg0?: any): void {
