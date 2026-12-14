@@ -54,6 +54,24 @@ describe("hookable", () => {
     expect(hook._hooks["test:hook"]).toEqual([expect.any(Function), expect.any(Function)]);
   });
 
+  test("should support hook names that collide with Object.prototype", async () => {
+    const hook = new Hookable();
+    const core = new HookableCore();
+    let calls = 0;
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      hook.hook(name, () => {
+        calls++;
+      });
+      core.hook(name, () => {
+        calls++;
+      });
+      await hook.callHook(name);
+      await core.callHook(name);
+    }
+    expect(calls).toBe(6);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
   test("should ignore empty hook name", () => {
     const hook = new Hookable();
     hook.hook(0, () => {});
