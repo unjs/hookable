@@ -51,22 +51,18 @@ export class Hookable<
 
     const originalName = name;
     let dep: DeprecatedHook<HooksT> | undefined;
-    while (this._deprecatedHooks[name]) {
-      dep = this._deprecatedHooks[name];
-      name = dep.to as NameT;
+    for (let next; (next = this._deprecatedHooks[name]);) {
+      dep = next;
+      name = next.to as NameT;
     }
     if (dep && !options.allowDeprecated) {
-      let message = dep.message;
-      if (!message) {
-        message =
-          `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
-      }
-      if (!this._deprecatedMessages) {
-        this._deprecatedMessages = new Set();
-      }
-      if (!this._deprecatedMessages.has(message)) {
+      const message =
+        dep.message ||
+        `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
+      const messages = (this._deprecatedMessages ||= new Set());
+      if (!messages.has(message)) {
         console.warn(message);
-        this._deprecatedMessages.add(message);
+        messages.add(message);
       }
     }
 
@@ -112,6 +108,10 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
+    for (let dep; (dep = this._deprecatedHooks[name]);) {
+      name = dep.to as NameT;
+    }
+
     const hooks = this._hooks[name];
 
     if (hooks) {

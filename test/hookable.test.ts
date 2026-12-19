@@ -116,6 +116,38 @@ describe("hookable", () => {
     expect(hook._hooks.b).toEqual([expect.any(Function), expect.any(Function)]);
   });
 
+  test("unregister and removeHook work after deprecateHook migrates callbacks", async () => {
+    const hook = new Hookable();
+    const events: string[] = [];
+
+    const unreg = hook.hook("paint:old", () => {
+      events.push("migrated");
+    });
+    const directFn = () => {
+      events.push("direct");
+    };
+    hook.hook("paint:old", directFn);
+    hook.hookOnce("paint:old", () => {
+      events.push("once");
+    });
+
+    hook.deprecateHook("paint:old", "paint:mid");
+    hook.deprecateHook("paint:mid", "paint:new");
+    hook.hook("paint:new", () => {
+      events.push("retained");
+    });
+
+    await hook.callHook("paint:new");
+    expect(events).toEqual(["migrated", "direct", "once", "retained"]);
+
+    events.length = 0;
+    unreg();
+    hook.removeHook("paint:old", directFn);
+
+    await hook.callHook("paint:new");
+    expect(events).toEqual(["retained"]);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({
