@@ -78,8 +78,7 @@ export class Hookable<
       }
     }
 
-    this._hooks[name] = this._hooks[name] || [];
-    this._hooks[name]!.push(function_);
+    (this._hooks[name] ||= []).push(function_);
 
     return () => {
       if (function_) {
@@ -108,7 +107,11 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
-    for (let dep; (dep = this._deprecatedHooks[name]);) {
+    for (
+      let dep, seen: Record<string, 1> = {};
+      (dep = this._deprecatedHooks[name]) && !seen[name];
+    ) {
+      seen[name] = 1;
       name = dep.to as NameT;
     }
 
@@ -226,7 +229,7 @@ export class Hookable<
   }
 
   beforeEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._before = this._before || [];
+    this._before ||= [];
     this._before.push(function_);
     return () => {
       if (this._before !== undefined) {
@@ -239,7 +242,7 @@ export class Hookable<
   }
 
   afterEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._after = this._after || [];
+    this._after ||= [];
     this._after.push(function_);
     return () => {
       if (this._after !== undefined) {

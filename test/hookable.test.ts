@@ -148,6 +148,41 @@ describe("hookable", () => {
     expect(events).toEqual(["retained"]);
   });
 
+  test("removeHook terminates when deprecations form a cycle", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const source = new URL("../src/index.ts", import.meta.url).href;
+    const script = `
+      import { Hookable } from ${JSON.stringify(source)};
+      const hook = new Hookable();
+      const fn = () => {};
+      hook.deprecateHook("a", "b");
+      hook.deprecateHook("b", "a");
+      hook.removeHook("a", fn);
+      hook.removeHook("b", fn);
+      hook.deprecateHook("self", "self");
+      hook.removeHook("self", fn);
+
+      // Chained deprecations still resolve to the final name
+      const chained = new Hookable();
+      const calls = [];
+      const chainedFn = () => calls.push("chained");
+      chained.hook("x", chainedFn);
+      chained.deprecateHook("x", "y");
+      chained.deprecateHook("y", "z");
+      chained.removeHook("x", chainedFn);
+      await chained.callHook("z");
+      if (calls.length !== 0) {
+        throw new Error("chained callback was not removed");
+      }
+    `;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      timeout: 3000,
+      encoding: "utf8",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({
