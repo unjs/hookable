@@ -29,9 +29,6 @@ export class Hookable<
 
   constructor() {
     this._hooks = {};
-    this._before = undefined;
-    this._after = undefined;
-    this._deprecatedMessages = undefined;
     this._deprecatedHooks = {};
 
     // Allow destructuring hook and callHook functions out of instance object
@@ -51,22 +48,18 @@ export class Hookable<
 
     const originalName = name;
     let dep: DeprecatedHook<HooksT> | undefined;
-    while (this._deprecatedHooks[name]) {
-      dep = this._deprecatedHooks[name];
-      name = dep.to as NameT;
+    for (let next; (next = this._deprecatedHooks[name]);) {
+      dep = next;
+      name = next.to as NameT;
     }
     if (dep && !options.allowDeprecated) {
-      let message = dep.message;
-      if (!message) {
-        message =
-          `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
-      }
-      if (!this._deprecatedMessages) {
-        this._deprecatedMessages = new Set();
-      }
-      if (!this._deprecatedMessages.has(message)) {
+      const message =
+        dep.message ||
+        `${originalName} hook has been deprecated` + (dep.to ? `, please use ${dep.to}` : "");
+      const messages = (this._deprecatedMessages ||= new Set());
+      if (!messages.has(message)) {
         console.warn(message);
-        this._deprecatedMessages.add(message);
+        messages.add(message);
       }
     }
 
@@ -82,8 +75,7 @@ export class Hookable<
       }
     }
 
-    this._hooks[name] = this._hooks[name] || [];
-    this._hooks[name]!.push(function_);
+    (this._hooks[name] ||= []).push(function_);
 
     return () => {
       if (function_) {
@@ -112,6 +104,14 @@ export class Hookable<
   }
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
+    for (
+      let seen = new Set<string>();
+      Object.hasOwn(this._deprecatedHooks, name) && !seen.has(name);
+    ) {
+      seen.add(name);
+      name = this._deprecatedHooks[name].to as NameT;
+    }
+
     const hooks = this._hooks[name];
 
     if (hooks) {
@@ -121,7 +121,7 @@ export class Hookable<
         hooks.splice(index, 1);
       }
 
-      if (hooks.length === 0) {
+      if (!hooks.length) {
         this._hooks[name] = undefined;
       }
     }
@@ -226,7 +226,7 @@ export class Hookable<
   }
 
   beforeEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._before = this._before || [];
+    this._before ||= [];
     this._before.push(function_);
     return () => {
       if (this._before !== undefined) {
@@ -239,7 +239,7 @@ export class Hookable<
   }
 
   afterEach(function_: (event: InferSpyEvent<HooksT>) => void): () => void {
-    this._after = this._after || [];
+    this._after ||= [];
     this._after.push(function_);
     return () => {
       if (this._after !== undefined) {
