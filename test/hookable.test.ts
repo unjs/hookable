@@ -183,6 +183,22 @@ describe("hookable", () => {
     expect(result.status).toBe(0);
   });
 
+  test("removeHook resolves deprecated hook names matching Object.prototype keys", async () => {
+    const hook = new Hookable();
+    const calls: string[] = [];
+    const fn = () => {
+      calls.push("called");
+    };
+
+    hook.clearHook("toString");
+    hook.deprecateHook("toString", "x");
+    hook.hook("toString", fn);
+    hook.removeHook("toString", fn);
+
+    await hook.callHook("x");
+    expect(calls).toEqual([]);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({

@@ -108,10 +108,10 @@ export class Hookable<
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
     for (
-      let dep, seen: Record<string, 1> = {};
-      (dep = this._deprecatedHooks[name]) && !seen[name];
+      let dep, seen = new Set<string>();
+      (dep = this._deprecatedHooks[name]) && !seen.has(name);
     ) {
-      seen[name] = 1;
+      seen.add(name);
       name = dep.to as NameT;
     }
 
@@ -124,7 +124,7 @@ export class Hookable<
         hooks.splice(index, 1);
       }
 
-      if (hooks.length === 0) {
+      if (!hooks.length) {
         this._hooks[name] = undefined;
       }
     }
