@@ -29,9 +29,6 @@ export class Hookable<
 
   constructor() {
     this._hooks = {};
-    this._before = undefined;
-    this._after = undefined;
-    this._deprecatedMessages = undefined;
     this._deprecatedHooks = {};
 
     // Allow destructuring hook and callHook functions out of instance object
@@ -108,11 +105,11 @@ export class Hookable<
 
   removeHook<NameT extends HookNameT>(name: NameT, function_: InferCallback<HooksT, NameT>): void {
     for (
-      let dep, seen = new Set<string>();
-      (dep = this._deprecatedHooks[name]) && !seen.has(name);
+      let seen = new Set<string>();
+      Object.hasOwn(this._deprecatedHooks, name) && !seen.has(name);
     ) {
       seen.add(name);
-      name = dep.to as NameT;
+      name = this._deprecatedHooks[name].to as NameT;
     }
 
     const hooks = this._hooks[name];

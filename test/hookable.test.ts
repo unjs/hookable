@@ -199,6 +199,21 @@ describe("hookable", () => {
     expect(calls).toEqual([]);
   });
 
+  test("removeHook ignores inherited Object.prototype keys in _deprecatedHooks", async () => {
+    const hook = new Hookable();
+    const calls: string[] = [];
+    const fn = () => {
+      calls.push("called");
+    };
+
+    hook.hook("undefined", fn);
+    hook.clearHook("toString");
+    hook.removeHook("toString", fn);
+
+    await hook.callHook("undefined");
+    expect(calls).toEqual(["called"]);
+  });
+
   test("deprecateHooks", () => {
     const hook = new Hookable();
     hook.deprecateHooks({
