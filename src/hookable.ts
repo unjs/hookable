@@ -5,6 +5,7 @@ import {
   callEachWith,
   callHooks,
 } from "./utils.ts";
+import type { FlatHooks } from "./utils.ts";
 
 import type { DeprecatedHook, NestedHooks, HookCallback, HookKeys } from "./types.ts";
 
@@ -150,9 +151,13 @@ export class Hookable<
   }
 
   addHooks(configHooks: NestedHooks<HooksT>): () => void {
-    const hooks = flatHooks<HooksT>(configHooks);
-    // @ts-ignore
-    const removeFns = Object.keys(hooks).map((key) => this.hook(key as HookNameT, hooks[key]));
+    const hooks = flatHooks<HooksT>(configHooks) as unknown as FlatHooks;
+    const removeFns: Array<() => void> = [];
+    for (const key in hooks) {
+      for (const function_ of ([] as HookCallback[]).concat(hooks[key])) {
+        removeFns.push(this.hook(key as HookNameT, function_ as InferCallback<HooksT, HookNameT>));
+      }
+    }
 
     return () => {
       for (const unreg of removeFns) {
@@ -166,10 +171,11 @@ export class Hookable<
   }
 
   removeHooks(configHooks: NestedHooks<HooksT>): void {
-    const hooks = flatHooks<HooksT>(configHooks);
+    const hooks = flatHooks<HooksT>(configHooks) as unknown as FlatHooks;
     for (const key in hooks) {
-      // @ts-ignore
-      this.removeHook(key, hooks[key]);
+      for (const function_ of ([] as HookCallback[]).concat(hooks[key])) {
+        this.removeHook(key as HookNameT, function_ as InferCallback<HooksT, HookNameT>);
+      }
     }
   }
 

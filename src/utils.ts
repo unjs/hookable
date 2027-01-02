@@ -6,17 +6,19 @@ export function flatHooks<T>(
   parentName?: string,
 ): T {
   for (const key in configHooks) {
-    // @ts-ignore
-    const subHook: T = configHooks[key];
+    const subHook = (configHooks as Record<string, any>)[key] as unknown;
     const name = parentName ? `${parentName}:${key}` : key;
-    if (typeof subHook === "object" && subHook !== null) {
+    if (Array.isArray(subHook) || typeof subHook === "function") {
+      for (const function_ of ([] as unknown[]).concat(subHook)) {
+        if (typeof function_ === "function") {
+          addFlatHook(hooks as FlatHooks, name, function_ as HookCallback);
+        }
+      }
+    } else if (typeof subHook === "object" && subHook !== null) {
       flatHooks(subHook, hooks, name);
-    } else if (typeof subHook === "function") {
-      // @ts-ignore
-      hooks[name] = subHook;
     }
   }
-  return hooks as any;
+  return hooks;
 }
 
 export function mergeHooks<T>(...hooks: NestedHooks<T>[]): T {
@@ -25,10 +27,12 @@ export function mergeHooks<T>(...hooks: NestedHooks<T>[]): T {
   for (const hook of hooks) {
     const flatenHook = flatHooks(hook);
     for (const key in flatenHook) {
+      const value = (flatenHook as FlatHooks)[key];
+      const functions = ([] as HookCallback[]).concat(value);
       if (finalHooks[key]) {
-        finalHooks[key].push(flatenHook[key]);
+        finalHooks[key].push(...functions);
       } else {
-        finalHooks[key] = [flatenHook[key]];
+        finalHooks[key] = functions;
       }
     }
   }
@@ -130,4 +134,11 @@ export function callEachWith(callbacks: Array<(arg0: any) => any>, arg0?: any): 
   for (const callback of [...callbacks]) {
     callback(arg0);
   }
+}
+
+export type FlatHooks = Record<string, HookCallback | HookCallback[]>;
+
+function addFlatHook(hooks: FlatHooks, name: string, function_: HookCallback): void {
+  hooks[name] =
+    hooks[name] === undefined ? function_ : ([] as HookCallback[]).concat(hooks[name]!, function_);
 }

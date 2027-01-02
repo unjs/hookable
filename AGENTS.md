@@ -8,7 +8,7 @@ Lightweight, type-safe, zero-dependency awaitable hook system.
 
 - **Type:** ESM-only (`"type": "module"`)
 - **Runtime deps:** None
-- **Bundle size:** Hookable < 3KB, HookableCore < 630B gzipped
+- **Bundle size:** Hookable < 3.2KB, HookableCore < 630B gzipped
 
 Two classes:
 
