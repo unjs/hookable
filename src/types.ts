@@ -31,8 +31,13 @@ type WithoutNamespace<T, Namespace extends string> = {
     : never;
 };
 
-export type NestedHooks<T> = (Partial<StripGeneric<T>> | Partial<OnlyGeneric<T>>) &
+type MaybeArray<T> = T | T[];
+
+export type NestedHooks<T> = (
+  | Partial<{ [key in keyof StripGeneric<T>]: MaybeArray<StripGeneric<T>[key]> }>
+  | Partial<{ [key in keyof OnlyGeneric<T>]: MaybeArray<OnlyGeneric<T>[key]> }>
+) &
   Partial<{
     [key in Namespaces<StripGeneric<T>>]: NestedHooks<WithoutNamespace<T, key>>;
   }> &
-  Partial<{ [key in BareHooks<StripGeneric<T>>]: T[key] }>;
+  Partial<{ [key in BareHooks<StripGeneric<T>>]: MaybeArray<T[key]> }>;

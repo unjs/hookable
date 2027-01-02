@@ -432,6 +432,175 @@ describe("hookable", () => {
     expect(Object.keys(merged)).toMatchObject(["foo", "bar", "a:b", "a:c", "baz", "a:d"]);
   });
 
+  test("should flatten array hooks", () => {
+    const first = () => {};
+    const second = () => {};
+
+    expect(
+      flatHooks({
+        hook1: first,
+        hook2: [first, second],
+        hook3: [first],
+        hook4: [],
+        test: {
+          before: [first, second],
+        },
+      }),
+    ).toEqual({
+      hook1: first,
+      hook2: [first, second],
+      hook3: first,
+      "test:before": [first, second],
+    });
+  });
+
+  test("should add array hooks in order and unregister all of them", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+    const remove = hooks.addHooks({
+      hook1: () => calls.push("hook1"),
+      hook2: [() => calls.push("a"), () => calls.push("b")],
+      test: {
+        before: [() => calls.push("c"), () => calls.push("d")],
+      },
+    });
+
+    await hooks.callHook("hook1");
+    await hooks.callHook("hook2");
+    await hooks.callHook("test:before");
+    expect(calls).toEqual(["hook1", "a", "b", "c", "d"]);
+
+    remove();
+    expect(hooks._hooks["hook1"]).toBeUndefined();
+    expect(hooks._hooks["hook2"]).toBeUndefined();
+    expect(hooks._hooks["test:before"]).toBeUndefined();
+
+    calls.length = 0;
+    await hooks.callHook("hook2");
+    await hooks.callHook("test:before");
+    expect(calls).toEqual([]);
+  });
+
+  test("should only remove array hooks added by addHooks", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+    const existing = () => calls.push("existing");
+    hooks.hook("hook2", existing);
+
+    const remove = hooks.addHooks({
+      hook2: [() => calls.push("a"), () => calls.push("b")],
+    });
+    expect(hooks._hooks["hook2"]).toHaveLength(3);
+
+    remove();
+    expect(hooks._hooks["hook2"]).toEqual([existing]);
+
+    await hooks.callHook("hook2");
+    expect(calls).toEqual(["existing"]);
+  });
+
+  test("should call async array hooks sequentially in order", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+    hooks.addHooks({
+      hook2: [
+        async () => {
+          await Promise.resolve();
+          calls.push("a");
+        },
+        () => calls.push("b"),
+        async () => {
+          await Promise.resolve();
+          calls.push("c");
+        },
+      ],
+    });
+
+    await hooks.callHook("hook2");
+    expect(calls).toEqual(["a", "b", "c"]);
+  });
+
+  test("should remove array hooks", async () => {
+    const hooks = new Hookable();
+    const calls: number[] = [];
+    const first = () => calls.push(1);
+    const second = () => calls.push(2);
+    const remaining = () => calls.push(3);
+    hooks.addHooks({
+      hook2: [first, second],
+      test: { before: [first, second] },
+      other: remaining,
+    });
+
+    expect(hooks._hooks["hook2"]).toHaveLength(2);
+    expect(hooks._hooks["test:before"]).toHaveLength(2);
+
+    hooks.removeHooks({
+      hook2: [first, second],
+      test: { before: [first, second] },
+    });
+
+    expect(hooks._hooks["hook2"]).toBeUndefined();
+    expect(hooks._hooks["test:before"]).toBeUndefined();
+    expect(hooks._hooks.other).toEqual([remaining]);
+
+    await hooks.callHook("hook2");
+    await hooks.callHook("test:before");
+    await hooks.callHook("other");
+    expect(calls).toEqual([3]);
+  });
+
+  test("should merge array hooks in order", async () => {
+    const calls: number[] = [];
+    const first = () => calls.push(1);
+    const second = () => calls.push(2);
+    const merged = mergeHooks(
+      { hook2: [first, second], single: () => calls.push(10) },
+      { hook2: () => calls.push(3), single: [() => calls.push(20)] },
+    );
+
+    await merged.hook2();
+    await merged.single();
+    expect(calls).toEqual([1, 2, 3, 10, 20]);
+  });
+
+  test("should ignore empty hook arrays", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+    const remove = hooks.addHooks({
+      hook2: [],
+      test: { before: [] },
+    });
+
+    await hooks.callHook("hook2");
+    await hooks.callHook("test:before");
+    expect(calls).toEqual([]);
+    expect(hooks._hooks).toEqual({});
+    expect(() => remove()).not.toThrow();
+  });
+
+  test("should run flat and nested hooks that resolve to the same name", async () => {
+    const hooks = new Hookable();
+    const calls: string[] = [];
+    hooks.addHooks({
+      "a:b": () => calls.push("flat"),
+      a: { b: () => calls.push("nested") },
+    });
+
+    await hooks.callHook("a:b");
+    expect(calls).toEqual(["flat", "nested"]);
+
+    const reversedHooks = new Hookable();
+    const reversedCalls: string[] = [];
+    reversedHooks.addHooks({
+      a: { b: () => reversedCalls.push("nested") },
+      "a:b": () => reversedCalls.push("flat"),
+    });
+
+    await reversedHooks.callHook("a:b");
+    expect(reversedCalls).toEqual(["nested", "flat"]);
+  });
+
   test("arguments", async () => {
     let result;
     const hooks = new Hookable();

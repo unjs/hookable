@@ -46,6 +46,29 @@ describe("hook types", () => {
     hooks.addHooks({ namespace: { nonexistent: (_arg) => {} } });
   });
 
+  test("handles arrays of hooks", () => {
+    const hooks = createHooks<{
+      "namespace:foo": (argument: number) => void;
+      bar: (_arg: string) => void;
+    }>();
+
+    // should be valid
+    hooks.addHooks({
+      namespace: { foo: [(_arg) => {}, (_arg) => {}] },
+      bar: [(_arg) => {}],
+      "namespace:foo": [() => {}, (_arg) => {}],
+    });
+    hooks.removeHooks({
+      namespace: { foo: [(_arg) => {}] },
+      bar: [(_arg) => {}],
+    });
+
+    // @ts-expect-error
+    hooks.addHooks({ bar: [(_arg: number) => {}] });
+    // @ts-expect-error
+    hooks.addHooks({ namespace: { foo: [(_arg: string) => {}] } });
+  });
+
   test("handles nested hooks with signature", () => {
     const hooks = createHooks<{
       [key: string]: HookCallback;
